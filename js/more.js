@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { sfx } from './sound.js';
 import { NPC_NAME, TALK, ASKS, POKES, npcSVG, setPose } from './npc.js';
 
-const FOOD_ICONS = {
+export const FOOD_ICONS = {
   hay: '<path d="M12 56 C20 40 24 24 20 10 M24 56 C28 40 30 22 30 6 M38 56 C36 40 38 22 44 10 M50 56 C44 44 46 32 54 22"/><path d="M12 44 C26 50 40 50 52 44"/>',
   water: '<path d="M32 8 C22 22 16 30 16 39 A16 16 0 0 0 48 39 C48 30 42 22 32 8 Z"/><path d="M24 40 A8 8 0 0 0 31 47"/>',
   corn: '<path d="M32 6 C42 12 44 30 38 46 H26 C20 30 22 12 32 6 Z"/><path d="M24 22 H40 M23 32 H41 M32 8 V46"/><path d="M26 46 C16 42 12 34 12 26 C20 30 24 36 28 58 M38 46 C48 42 52 34 52 26 C44 30 40 36 36 58"/>',
@@ -25,7 +25,7 @@ const BINS = [
   { id: 'no', label: '不能吃' }
 ];
 
-const FEED = {
+export const FEED = {
   cow: [
     { icon: 'hay', name: '牧草', bin: 'main', note: '牧草是乳牛的主食，吃下去還會反芻再嚼一次。' },
     { icon: 'water', name: '乾淨的水', bin: 'main', note: '產乳的乳牛一天可能要喝上百公升的水。' },

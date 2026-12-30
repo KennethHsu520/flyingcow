@@ -8,6 +8,8 @@ const KEY = 'fnr-progress-v1';
 const VALID_ANIMALS = new Set(ANIMALS.map(a => a.id));
 const VALID_SCENES = new Set(Object.keys(SCENES.cow));
 
+const BODY_GAMES = ['catch', 'mimic', 'freeze'];
+
 const TASKS = [
   [
     { id: 'scene2', ev: 'scene', need: 2, text: '完成 2 個情境挑戰', href: '#/scan' },
@@ -22,13 +24,14 @@ const TASKS = [
     { id: 'memory', ev: 'memory', need: 1, text: '完成一次記憶翻牌', href: '#/memory' },
     { id: 'talk', ev: 'talk', need: 1, text: '問小牧 3 個問題', href: '#/games' },
     { id: 'battle', ev: 'battle', need: 1, text: '找一個人來場雙人對戰', href: '#/battle' },
-    { id: 'sort', ev: 'sort', need: 1, text: '完成一次作息排排看', href: '#/games' }
+    { id: 'sort', ev: 'sort', need: 1, text: '完成一次作息排排看', href: '#/games' },
+    { id: 'motion', ev: 'motion', need: 1, text: '完成一個體感遊戲', href: '#/games' }
   ]
 ];
 const ALL_TASKS = TASKS.flat();
 
 function empty() {
-  return { seen: {}, correct: {}, quiz: {}, sort: {}, vouchers: {}, name: '', scanned: {}, feed: {}, memory: {}, talk: {}, daily: { day: 0, got: {}, streak: 0, last: 0 } };
+  return { seen: {}, correct: {}, quiz: {}, sort: {}, vouchers: {}, name: '', scanned: {}, feed: {}, memory: {}, motion: null, body: {}, talk: {}, daily: { day: 0, got: {}, streak: 0, last: 0 } };
 }
 
 function sanitize(raw) {
@@ -76,6 +79,10 @@ function sanitize(raw) {
       const v = raw.memory[k];
       if (Number.isInteger(v) && v >= Number(k) && v < 10000) out.memory[k] = v;
     }
+  }
+  if (Number.isInteger(raw.motion) && raw.motion >= 0 && raw.motion <= 6) out.motion = raw.motion;
+  if (raw.body && typeof raw.body === 'object') {
+    for (const k of BODY_GAMES) if (Number.isInteger(raw.body[k]) && raw.body[k] >= 0 && raw.body[k] < 1000) out.body[k] = raw.body[k];
   }
   if (raw.talk && typeof raw.talk === 'object') {
     for (const k of Object.keys(raw.talk)) if (VALID_ANIMALS.has(k) && raw.talk[k] === true) out.talk[k] = true;
@@ -247,7 +254,7 @@ function today() {
 }
 
 function todayTasks(n) {
-  return [TASKS[0][n % 4], TASKS[1][n % 3], TASKS[2][(n + Math.floor(n / 4)) % 4]];
+  return [TASKS[0][n % 4], TASKS[1][n % 3], TASKS[2][(n + Math.floor(n / 4)) % 5]];
 }
 
 export function daily() {
@@ -305,6 +312,30 @@ export function recordMemory(pairs, moves) {
   if (pairs !== 4 && pairs !== 6) return;
   state.memory[pairs] = Math.min(state.memory[pairs] || Infinity, moves);
   bump('memory');
+}
+
+export function motionBest() {
+  return state.motion;
+}
+
+export function recordMotion(score) {
+  if (!Number.isInteger(score) || score < 0 || score > 6) return;
+  state.motion = Math.max(state.motion || 0, score);
+  bump('motion', null, score);
+}
+
+export function bodyBest(kind) {
+  return state.body[kind] ?? null;
+}
+
+// freeze 記的是秒數，越少越好；沒有過關時傳 null
+export function recordBody(kind, value) {
+  if (!BODY_GAMES.includes(kind)) return;
+  if (Number.isInteger(value)) {
+    const old = state.body[kind];
+    state.body[kind] = old == null ? value : kind === 'freeze' ? Math.min(old, value) : Math.max(old, value);
+  }
+  bump('motion');
 }
 
 export function recordBattle() {

@@ -2,11 +2,13 @@ import { ANIMALS, SCENES, TIMES, WEATHERS, BADGES, RANCH } from './data.js';
 import { animalSVG, sceneSVG, badgeSVG } from './art.js';
 import { loadLiveContext, liveContext } from './context.js';
 import * as store from './store.js';
-import { startScan, stopScan } from './scan.js';
+import { startScan, stopScan, cameraSupport } from './scan.js';
 import { PHOTOS } from './photos.js';
 import { Q2, QUIZ, SORT, REACT } from './extra.js';
 import { sfx, speak, stopSpeech, settings, setSetting, canSpeak } from './sound.js';
 import { createMore } from './more.js';
+import { createMotion } from './motion.js';
+import { createBody } from './body.js';
 import { NPC_NAME, TALK, npcSVG, setPose } from './npc.js';
 import { REWARDS, CERTS, MEDAL_PHOTO, rewardIcon } from './rewards.js';
 
@@ -28,6 +30,10 @@ let chosen = null;
 let play = null;
 
 const more = createMore({ view, byId, photoTag, setTabs, dotsHTML, thumbHTML, buzz, shuffle, notFound, afterRender, currentCtx, photoName, canSpeak });
+
+const motion = createMotion({ view, setTabs, shuffle, buzz, afterRender, sayBtn: more.sayBtn, cameraSupport, errorText: k => ERRORS[k] || ERRORS.failed });
+
+const body = createBody({ view, setTabs, shuffle, notFound, afterRender, cameraSupport, errorText: k => ERRORS[k] || ERRORS.failed, byId, photoTag });
 
 function readAloud() {
   const root = scanner.hidden ? view : scanSheet;
@@ -157,6 +163,8 @@ function homeView() {
     <h2>更多玩法</h2>
     <a class="more-row" href="#/games"><span>快問快答</span><span class="more-sub">每種動物 6 題是非題，10 秒內作答</span></a>
     <a class="more-row" href="#/games"><span>作息排排看</span><span class="more-sub">把動物的活動放到早晨、正午、傍晚</span></a>
+    <a class="more-row" href="#/motion"><span>體感挑戰</span><span class="more-sub">打開鏡頭，用動作回答</span></a>
+    <a class="more-row" href="#/games"><span>體感小遊戲</span><span class="more-sub">接牧草、模仿秀、安靜觀察員</span></a>
     <a class="more-row" href="#/memory"><span>記憶翻牌</span><span class="more-sub">找出一樣的牧場照片</span></a>
     <a class="more-row" href="#/battle"><span>雙人對戰</span><span class="more-sub">兩個人用一支手機搶答</span></a>
     <a class="more-row" href="#/badges"><span>集徽章換好禮</span><span class="more-sub">集滿徽章可兌換牧場小點心與證書</span></a>
@@ -330,7 +338,7 @@ view.addEventListener('click', e => {
     readAloud();
     return;
   }
-  if (more.onClick(t)) return;
+  if (more.onClick(t) || motion.onClick(t) || body.onClick(t)) return;
   if (quiz && view.querySelector('.quiz')) return onQuizClick(t);
   if (sorter && view.querySelector('.sorter')) return onSortClick(t);
   if (!play || !view.querySelector('.play')) return;
@@ -554,6 +562,9 @@ function gamesView() {
     <p class="eyebrow">遊戲</p>
     <h1 class="title">更多玩法</h1>
     ${more.dailyHTML()}
+    <h2 class="games-h">打開鏡頭，動一動</h2>
+    <a class="more-row" href="#/motion"><span>體感挑戰</span><span class="more-sub">${store.motionBest() == null ? '打開鏡頭，用動作回答' : `最佳 ${store.motionBest()} / 6`}</span></a>
+    ${body.rowsHTML()}
     <h2 class="games-h">一起玩</h2>
     <a class="more-row" href="#/battle"><span>雙人對戰</span><span class="more-sub">兩個人用一支手機搶答</span></a>
     <a class="more-row" href="#/memory"><span>記憶翻牌</span><span class="more-sub">${store.memoryBest(4) || store.memoryBest(6) ? [4, 6].filter(n => store.memoryBest(n)).map(n => `${n} 對最佳 ${store.memoryBest(n)} 次`).join('、') : '找出一樣的牧場照片'}</span></a>
@@ -1171,6 +1182,8 @@ function render() {
   const r = route();
   stopSpeech();
   more.leave();
+  motion.stop();
+  body.stop();
   if (r.name !== 'scan') closeScanner();
   if (r.name !== 'play') play = null;
   if (r.name !== 'quiz') { quiz = null; stopQuizTimer(); }
@@ -1188,6 +1201,8 @@ function render() {
   else if (r.name === 'sort') sortView(r.args[0]);
   else if (r.name === 'memory') more.memoryView(r.args[0]);
   else if (r.name === 'feed') more.feedView(r.args[0]);
+  else if (r.name === 'motion') motion.introView();
+  else if (r.name === 'body') body.introView(r.args[0]);
   else if (r.name === 'battle') more.battleView();
   else if (r.name === 'meet') more.meetView(r.args[0]);
   else notFound();
