@@ -5,6 +5,9 @@ import * as store from './store.js';
 import { startScan, stopScan } from './scan.js';
 import { PHOTOS } from './photos.js';
 import { Q2, QUIZ, SORT, REACT } from './extra.js';
+import { sfx, speak, stopSpeech, settings, setSetting, canSpeak } from './sound.js';
+import { createMore } from './more.js';
+import { NPC_NAME, TALK, npcSVG, setPose } from './npc.js';
 import { REWARDS, CERTS, MEDAL_PHOTO, rewardIcon } from './rewards.js';
 
 const view = document.getElementById('view');
@@ -23,6 +26,61 @@ const sceneKey = c => `${c.time}-${c.weather}`;
 
 let chosen = null;
 let play = null;
+
+const more = createMore({ view, byId, photoTag, setTabs, dotsHTML, thumbHTML, buzz, shuffle, notFound, afterRender, currentCtx, photoName, canSpeak });
+
+function readAloud() {
+  const root = scanner.hidden ? view : scanSheet;
+  speak([...root.querySelectorAll('[data-read]')].map(e => e.textContent.trim()).join('。').replace(/([。？！，])。/g, '$1'));
+}
+
+function afterRender() {
+  stopSpeech();
+  if (settings().read) readAloud();
+}
+
+const toast = document.getElementById('toast');
+let toastTimer = null;
+
+store.onDaily((done, all) => {
+  toast.textContent = all ? '今天的任務全部完成了！' : `每日任務完成：${done.map(t => t.text).join('、')}`;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3600);
+});
+
+const soundBtn = document.getElementById('sound-btn');
+const soundPanel = document.getElementById('sound-panel');
+
+function renderSound() {
+  const s = settings();
+  soundBtn.classList.toggle('off', !s.sound);
+  soundPanel.innerHTML = [['sound', '音效', '答題和動物叫聲'], ...(canSpeak ? [['read', '自動朗讀', '題目出現時唸出來']] : [])]
+    .map(([k, n, d]) => `<button type="button" role="switch" aria-checked="${s[k]}" data-set="${k}"><span>${n}<small>${d}</small></span><i></i></button>`).join('');
+}
+
+function toggleSound(open) {
+  soundPanel.hidden = !open;
+  soundBtn.setAttribute('aria-expanded', String(open));
+}
+
+soundBtn.addEventListener('click', () => toggleSound(soundPanel.hidden));
+soundPanel.addEventListener('click', e => {
+  const b = e.target.closest('[data-set]');
+  if (!b) return;
+  const k = b.dataset.set;
+  setSetting(k, !settings()[k]);
+  renderSound();
+  if (k === 'sound') sfx('ok');
+  if (k === 'read') {
+    if (quiz && quiz.phase === 'q') renderQuiz();
+    else afterRender();
+  }
+});
+document.addEventListener('click', e => {
+  if (!soundPanel.hidden && e.target.isConnected && !e.target.closest('.top')) toggleSound(false);
+});
+renderSound();
 
 function currentCtx() {
   return chosen || { time: liveContext().time, weather: liveContext().weather };
@@ -57,7 +115,7 @@ function poseFor(id, ctx) {
 function updateHeaderCtx() {
   const c = liveContext();
   const temp = c.temp != null ? ` ${c.temp}°C` : '';
-  ctxLabel.textContent = `${RANCH.place}　${timeLabel(c.time)}・${weatherLabel(c.weather)}${temp}`;
+  ctxLabel.textContent = `${RANCH.place}\n${timeLabel(c.time)}・${weatherLabel(c.weather)}${temp}`;
 }
 
 function setTabs(name) {
@@ -84,12 +142,13 @@ function homeView() {
     <p class="now">現在的牧場　${timeLabel(ctx.time)}・${weatherLabel(ctx.weather)}${c.temp != null ? `　體感 ${c.temp}°C` : ''}${c.source === 'estimate' ? '　（離線，依季節估計）' : ''}</p>
     <a class="btn btn-primary" href="#/scan">開始觀察</a>
   </section>
+  <section class="block">${more.dailyHTML()}</section>
   <section class="block how">
     <h2>怎麼玩</h2>
     <ol class="steps">
       <li><span class="num">01</span><div><h3>選時間</h3><p>早晨、正午、傍晚。預設是現在的時間，也可以自己切換。</p></div></li>
       <li><span class="num">02</span><div><h3>看天氣</h3><p>炎熱或涼爽。預設抓飛牛牧場附近的即時天氣。</p></div></li>
-      <li><span class="num">03</span><div><h3>掃描圖案</h3><p>用手機對準動物觀察牌，動物會出現在牌子上，告訴你牠現在在做什麼。</p></div></li>
+      <li><span class="num">03</span><div><h3>掃描圖案</h3><p>用手機對準動物觀察牌，動物和飼養員小牧會出現在牌子上，點一點就能和他們互動。</p></div></li>
       <li><span class="num">04</span><div><h3>觀察與選擇</h3><p>判斷動物現在的狀態，選出最適合的做法。</p></div></li>
       <li><span class="num">05</span><div><h3>回饋與徽章</h3><p>了解背後的原因，收集動物圖鑑和徽章。</p></div></li>
     </ol>
@@ -98,6 +157,8 @@ function homeView() {
     <h2>更多玩法</h2>
     <a class="more-row" href="#/games"><span>快問快答</span><span class="more-sub">每種動物 6 題是非題，10 秒內作答</span></a>
     <a class="more-row" href="#/games"><span>作息排排看</span><span class="more-sub">把動物的活動放到早晨、正午、傍晚</span></a>
+    <a class="more-row" href="#/memory"><span>記憶翻牌</span><span class="more-sub">找出一樣的牧場照片</span></a>
+    <a class="more-row" href="#/battle"><span>雙人對戰</span><span class="more-sub">兩個人用一支手機搶答</span></a>
     <a class="more-row" href="#/badges"><span>集徽章換好禮</span><span class="more-sub">集滿徽章可兌換牧場小點心與證書</span></a>
   </section>
   <section class="block print">
@@ -149,6 +210,7 @@ function roundQuestions(id, key) {
 }
 
 function buzz(ok) {
+  sfx(ok ? 'ok' : 'no');
   try { navigator.vibrate && navigator.vibrate(ok ? 18 : [30, 60, 30]); } catch {}
 }
 
@@ -173,6 +235,7 @@ function moreGamesHTML(a) {
     <p class="more-title">${a.name}的其他玩法</p>
     <a class="more-row" href="#/quiz/${a.id}"><span>快問快答</span><span class="more-sub">${best == null ? '6 題是非題，限時作答' : `最佳 ${best} / 6`}</span></a>
     <a class="more-row" href="#/sort/${a.id}"><span>作息排排看</span><span class="more-sub">${store.sortDone(a.id) ? '已完成' : '把活動放到對的時段'}</span></a>
+    <a class="more-row" href="#/feed/${a.id}"><span>餵食分類</span><span class="more-sub">${store.feedBest(a.id) == null ? '哪些能吃、哪些不能吃' : `最佳 ${store.feedBest(a.id)} / 6`}</span></a>
   </div>`;
 }
 
@@ -194,7 +257,8 @@ function renderPlay() {
         <div class="control"><span class="control-label">天氣</span>${segHTML('weather', WEATHERS, ctx.weather)}</div>
         <p class="hint">${chosen ? '已切換成你選的情境。' : '依照現在的時間和牧場天氣選好情境，也可以自己切換。'}${store.isCorrect(a.id, key) ? '　這個情境你已經完成了。' : ''}</p>
       </div>
-      <p class="situation">${s.situation}</p>
+      <p class="situation" data-read>${s.situation}</p>
+      <div class="say-row">${more.sayBtn()}</div>
       <p class="tip-line"><span>小知識</span>${s.tip}</p>
       <button type="button" class="btn btn-primary" data-act="start">開始挑戰（2 題）</button>
     </section>`;
@@ -205,9 +269,10 @@ function renderPlay() {
       ${head}
       ${dotsHTML(play.qi, qs.length)}
       ${photoStage(a.id, ctx, s.state, 'stage-mini')}
-      <h1 class="question">${q.question}</h1>
+      <h1 class="question" data-read>${q.question}</h1>
+      <div class="say-row">${more.sayBtn()}</div>
       <div class="options">
-        ${q.options.map((o, i) => `<button type="button" class="option" data-opt="${i}"><span class="letter">${'ABC'[i]}</span><span>${o.text}</span></button>`).join('')}
+        ${q.options.map((o, i) => `<button type="button" class="option" data-opt="${i}"><span class="letter">${'ABC'[i]}</span><span data-read>${o.text}</span></button>`).join('')}
       </div>
       <button type="button" class="link" data-act="back">回到情境</button>
     </section>`;
@@ -222,12 +287,12 @@ function renderPlay() {
       ${head}
       ${dotsHTML(play.qi, qs.length)}
       ${photoStage(a.id, ctx, ok ? play.reaction : s.state, ok ? 'stage-mini cheer' : 'stage-mini')}
-      <p class="verdict">${ok ? (last ? '這一回合完成了' : '答對了') : '再想想看'}</p>
+      <p class="verdict" data-read>${ok ? (last ? '這一回合完成了' : '答對了') : '再想想看'}</p>
       <p class="result-q">${q.question}</p>
       <div class="answer">
         <p class="answer-label">你的選擇</p>
         <p class="answer-text">${o.text}</p>
-        <p class="answer-note">${o.note}</p>
+        <p class="answer-note" data-read>${o.note}</p>
       </div>
       ${ok ? '' : `<p class="retry-hint">想一想${a.name}在${timeLabel(ctx.time)}、${weatherLabel(ctx.weather)}的時候需要什麼，再試一次。</p>`}
       ${badges.map(b => earnedHTML(b)).join('')}
@@ -238,8 +303,11 @@ function renderPlay() {
       </div>
       ${ok && last ? moreGamesHTML(a) : ''}
     </section>`;
+    if (badges.length) sfx('win');
+    play.newBadges = [];
   }
   window.scrollTo(0, 0);
+  afterRender();
 }
 
 function nextScene(id) {
@@ -257,6 +325,12 @@ function nextScene(id) {
 view.addEventListener('click', e => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.dataset.say != null) {
+    if (quiz && quiz.phase === 'q' && !quiz.untimed) { quiz.untimed = true; renderQuiz(); }
+    readAloud();
+    return;
+  }
+  if (more.onClick(t)) return;
   if (quiz && view.querySelector('.quiz')) return onQuizClick(t);
   if (sorter && view.querySelector('.sorter')) return onSortClick(t);
   if (!play || !view.querySelector('.play')) return;
@@ -340,24 +414,27 @@ function renderQuiz() {
   const answered = quiz.phase === 'a';
   const ok = answered && quiz.answer === item.answer;
   const timeout = answered && quiz.answer === null;
+  const untimed = quiz.untimed || settings().read;
   view.innerHTML = `
   <section class="quiz page">
     <p class="eyebrow">快問快答　${a.name}</p>
     ${dotsHTML(quiz.i, n)}
-    <div class="timer ${answered ? 'stopped' : ''}"><span style="animation-duration:${QUIZ_SECONDS}s"></span></div>
+    ${untimed ? '<p class="hint untimed">朗讀的題目不限時</p>' : `<div class="timer ${answered ? 'stopped' : ''}"><span style="animation-duration:${QUIZ_SECONDS}s"></span></div>`}
     <p class="streak">${quiz.streak >= 2 ? `連續答對 ${quiz.streak} 題` : '&nbsp;'}</p>
-    <h1 class="statement">${item.text}</h1>
+    <h1 class="statement"${answered ? '' : ' data-read'}>${item.text}</h1>
+    ${answered ? '' : `<div class="say-row">${more.sayBtn()}</div>`}
     <div class="ox">
       <button type="button" class="ox-btn ${answered && item.answer === true ? 'is-answer' : ''} ${answered && quiz.answer === true && !ok ? 'is-wrong' : ''}" data-q="o" ${answered ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg><span>對</span></button>
       <button type="button" class="ox-btn ${answered && item.answer === false ? 'is-answer' : ''} ${answered && quiz.answer === false && !ok ? 'is-wrong' : ''}" data-q="x" ${answered ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg><span>錯</span></button>
     </div>
-    ${answered ? `<div class="quiz-feedback ${ok ? 'is-ok' : 'is-no'}"><p class="verdict-sm">${ok ? '答對了' : timeout ? '時間到' : '答錯了'}</p><p>${item.note}</p></div>
+    ${answered ? `<div class="quiz-feedback ${ok ? 'is-ok' : 'is-no'}"><p class="verdict-sm" data-read>${ok ? '答對了' : timeout ? '時間到' : '答錯了'}</p><p data-read>${item.note}</p></div>
     <button type="button" class="btn btn-primary" data-q="next">${quiz.i === n - 1 ? '看成績' : '下一題'}</button>` : ''}
   </section>`;
-  if (!answered) {
+  if (!answered && !untimed) {
     quizTimer = setTimeout(() => { if (quiz && quiz.phase === 'q') answerQuiz(null); }, QUIZ_SECONDS * 1000);
   }
   window.scrollTo(0, 0);
+  afterRender();
 }
 
 function answerQuiz(value) {
@@ -379,10 +456,12 @@ function onQuizClick(t) {
     if (quiz.i === quiz.items.length - 1) {
       quiz.phase = 'end';
       quiz.newBadges = store.recordQuiz(quiz.id, quiz.score);
+      sfx('win');
     } else {
       quiz.i += 1;
       quiz.phase = 'q';
       quiz.answer = null;
+      quiz.untimed = false;
     }
     renderQuiz();
   }
@@ -474,7 +553,11 @@ function gamesView() {
   <section class="page">
     <p class="eyebrow">遊戲</p>
     <h1 class="title">更多玩法</h1>
-    <p class="lead">除了掃描觀察牌的情境挑戰，還可以用快問快答和作息排排看，複習三種動物的作息。</p>
+    ${more.dailyHTML()}
+    <h2 class="games-h">一起玩</h2>
+    <a class="more-row" href="#/battle"><span>雙人對戰</span><span class="more-sub">兩個人用一支手機搶答</span></a>
+    <a class="more-row" href="#/memory"><span>記憶翻牌</span><span class="more-sub">${store.memoryBest(4) || store.memoryBest(6) ? [4, 6].filter(n => store.memoryBest(n)).map(n => `${n} 對最佳 ${store.memoryBest(n)} 次`).join('、') : '找出一樣的牧場照片'}</span></a>
+    <h2 class="games-h">選一種動物</h2>
     <ul class="game-list">
       ${ANIMALS.map(a => {
         const best = store.quizBest(a.id);
@@ -486,6 +569,8 @@ function gamesView() {
             <div class="game-links">
               <a href="#/quiz/${a.id}" class="chip">快問快答<span>${best == null ? '' : `${best}/6`}</span></a>
               <a href="#/sort/${a.id}" class="chip">作息排排看<span>${store.sortDone(a.id) ? '完成' : ''}</span></a>
+              <a href="#/feed/${a.id}" class="chip">餵食分類<span>${store.feedBest(a.id) == null ? '' : `${store.feedBest(a.id)}/6`}</span></a>
+              <a href="#/meet/${a.id}" class="chip">和小牧聊聊<span>${store.hasTalked(a.id) ? '完成' : ''}</span></a>
               <a href="#/play/${a.id}" class="chip">情境挑戰<span>${store.correctCount(a.id)}/6</span></a>
             </div>
           </div>
@@ -806,6 +891,7 @@ function buildOverlay(a) {
     <div class="ar-weather"><span class="w-hot">${SUN_FX}</span><span class="w-cool">${CLOUD}</span></div>
     <div class="ar-fx">${FX[a.id]()}</div>
     <div class="ar-cheer">${[0, 1, 2, 3, 4].map(i => `<i class="c${i}">${HEART}</i>`).join('')}</div>
+    <div class="ar-npc"><p class="ar-npc-say"></p><div class="npc" data-npc>${npcSVG()}</div></div>
     <div class="ar-base">
       <p class="ar-chip"></p>
       <p class="ar-tip"><span>小知識</span><b></b></p>
@@ -848,6 +934,19 @@ function fillOverlay(a, el, { pop = true, bubble = null } = {}) {
 }
 
 let lastFound = null;
+let sheetMode = 'talk';
+let npcTimer = null;
+
+function npcSay(el, text, pose) {
+  const b = el.querySelector('.ar-npc-say');
+  b.textContent = text;
+  b.classList.remove('on');
+  void b.offsetWidth;
+  b.classList.add('on');
+  setPose(el.querySelector('.npc'), pose);
+  clearTimeout(npcTimer);
+  npcTimer = setTimeout(() => { b.textContent = '點我或動物試試看'; }, 3600);
+}
 
 function showSheet(html) {
   scanSheet.innerHTML = html;
@@ -888,14 +987,14 @@ function foundSheet(a, extra = '') {
       </div>
       <button type="button" class="sheet-x" data-sheet="close" aria-label="繼續掃描"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18"/></svg></button>
     </div>
-    <div class="ar-q">
-      <p class="ar-q-label">AR 小問答</p>
-      <p class="ar-q-text">${q.item.text}</p>
+    <div class="seg ar-mode"><button type="button" data-ar="talk" class="${sheetMode === 'talk' ? 'on' : ''}">和${NPC_NAME}聊聊</button><button type="button" data-ar="quiz" class="${sheetMode === 'quiz' ? 'on' : ''}">AR 小問答</button></div>
+    ${sheetMode === 'talk' ? more.talkHTML(a, ctx) : `<div class="ar-q">
+      <p class="ar-q-text" data-read>${q.item.text}</p>
       ${answered
         ? `<p class="ar-q-res ${ok ? 'is-ok' : 'is-no'}"><b>${ok ? '答對了' : '答錯了'}</b>${q.item.note}</p>
            <button type="button" class="link" data-ar="nextq">再一題</button>`
         : `<div class="ar-q-btns"><button type="button" data-ar="o">對</button><button type="button" data-ar="x">錯</button></div>`}
-    </div>
+    </div>`}
     <div class="actions">
       <button type="button" class="btn" data-ar="day">${dayTimer ? '播放中…' : '看牠的一天'}</button>
       <a class="btn btn-primary" href="#/play/${a.id}">開始挑戰</a>
@@ -923,6 +1022,7 @@ function playDay() {
     }
     arCtx = { time: TIMES[i].id, weather };
     fillOverlay(a, el, { pop: false });
+    npcSay(el, `${TIMES[i].label}的${a.name}`, 'point');
     foundSheet(a, `<div class="day-track">${TIMES.map((t, k) => `<span class="${k < i ? 'done' : k === i ? 'on' : ''}">${t.label}</span>`).join('<i></i>')}</div>`);
     i += 1;
   };
@@ -933,7 +1033,11 @@ function playDay() {
 function onFound(a, el) {
   const first = !store.isScanned(a.id);
   lastFound = a.id;
-  if (!dayTimer) fillOverlay(a, el);
+  if (!dayTimer) {
+    fillOverlay(a, el);
+    npcSay(el, `嗨，我是${NPC_NAME}！`, 'wave');
+    if (first) sfx(a.id);
+  }
   scanFrame.classList.add('found');
   scanStatus.textContent = '';
   const newBadges = store.markScanned(a.id);
@@ -954,6 +1058,7 @@ function pickerHTML(msg) {
     <div class="pick">
       ${ANIMALS.map(a => `<a href="#/play/${a.id}" class="pick-item">${thumbHTML(a.id)}<span>${a.name}</span></a>`).join('')}
     </div>
+    <p class="pick-talk">沒有觀察牌，也可以和${NPC_NAME}聊：${ANIMALS.map(a => `<a href="#/meet/${a.id}">${a.name}</a>`).join('')}</p>
     ${msg ? '' : '<button type="button" class="link" data-sheet="close">返回掃描</button>'}`;
 }
 
@@ -978,16 +1083,35 @@ scanner.addEventListener('click', e => {
     }
     return;
   }
+  if (e.target.closest('[data-say]')) { readAloud(); return; }
+  const hit = e.target.closest('[data-ask], [data-npc], .ar-photo');
+  if (hit && lastFound) {
+    const a = byId[lastFound];
+    const el = overlayEls[a.id];
+    if (dayTimer) return;
+    if (hit.dataset.npc != null) { npcSay(el, more.poke(a.id), 'wave'); return; }
+    const what = hit.dataset.ask || 'hello';
+    const k = more.ask(a.id, what);
+    if (!k) return;
+    if (what === 'hello') fillOverlay(a, el, { pop: false, bubble: TALK[a.id].hello });
+    npcSay(el, k.short, k.pose);
+    sheetMode = 'talk';
+    foundSheet(a);
+    afterRender();
+    return;
+  }
   const ar = e.target.closest('[data-ar]');
   if (ar && lastFound) {
     const a = byId[lastFound];
     const el = overlayEls[a.id];
+    if (ar.dataset.ar === 'talk' || ar.dataset.ar === 'quiz') { if (dayTimer) return; sheetMode = ar.dataset.ar; foundSheet(a); afterRender(); return; }
     if (ar.dataset.ar === 'day') { if (!dayTimer) playDay(); return; }
     if ((ar.dataset.ar === 'o' || ar.dataset.ar === 'x') && arQuiz && arQuiz.answer === undefined) {
       arQuiz.answer = ar.dataset.ar === 'o';
       const ok = arQuiz.answer === arQuiz.item.answer;
       buzz(ok);
       fillOverlay(a, el, { pop: false, bubble: ok ? reactionFor(a.id) : '再想想看～' });
+      npcSay(el, ok ? '答對了，好厲害！' : '沒關係，再試試', ok ? 'cheer' : 'think');
       if (!dayTimer) foundSheet(a);
       return;
     }
@@ -1045,6 +1169,8 @@ function route() {
 
 function render() {
   const r = route();
+  stopSpeech();
+  more.leave();
   if (r.name !== 'scan') closeScanner();
   if (r.name !== 'play') play = null;
   if (r.name !== 'quiz') { quiz = null; stopQuizTimer(); }
@@ -1060,6 +1186,10 @@ function render() {
   else if (r.name === 'cert') certView(r.args[0]);
   else if (r.name === 'quiz') quizView(r.args[0]);
   else if (r.name === 'sort') sortView(r.args[0]);
+  else if (r.name === 'memory') more.memoryView(r.args[0]);
+  else if (r.name === 'feed') more.feedView(r.args[0]);
+  else if (r.name === 'battle') more.battleView();
+  else if (r.name === 'meet') more.meetView(r.args[0]);
   else notFound();
   if (r.name !== 'scan') window.scrollTo(0, 0);
 }
